@@ -48,7 +48,7 @@ claude plugin install cc-session-log@cc-session-log --scope local
 
 Claude Code を開き直し、1 回やり取りする。プロジェクト直下の `claude-log/` に Markdown ファイルができれば導入できている。
 
-> この導入手順は、実行して確かめていない（未検証）。`--plugin-dir` で読み込んだ状態の保存は確かめた。
+> 1〜3 の導入手順は、Windows 11 で確かめた。オフラインの手順は未検証。
 
 ### オフラインで導入する
 
