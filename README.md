@@ -3,8 +3,10 @@
 Claude Code の会話を、あとで Claude に読ませるための会話ログ（Markdown）にして残すプラグイン。動作確認の OS は Windows 11。
 
 ```bash
-claude plugin install cc-session-log@cc-session-log --scope local
+claude plugin install cc-session-log@cc-session-log --scope project
 ```
+
+会話を残したいプロジェクトのフォルダで実行する。そのフォルダで開いたセッションだけが保存される。
 
 ![応答のたびと終了時に、hook が会話を claude-log/ の会話ログに保存する流れ](docs/images/overview.svg)
 
@@ -38,17 +40,19 @@ claude plugin install cc-session-log@cc-session-log --scope local
 
 ### 2. 会話を残したいプロジェクトに導入する
 
-そのプロジェクトで Claude Code を開き、スコープに `local` を選んで導入する。`local` は自分だけに効き、設定は commit されない。
+そのプロジェクトのフォルダで、次のコマンドを実行する。`project` スコープは、そのフォルダだけで有効になり、設定は `.claude/settings.json` に書かれる。
+
+> **注意:** `.claude/settings.json` を commit すると、そのリポジトリを使う人にも導入が勧められる。自分だけで使うときは、`--scope local` にする。
 
 ```bash
-claude plugin install cc-session-log@cc-session-log --scope local
+claude plugin install cc-session-log@cc-session-log --scope project
 ```
 
 ### 3. 確かめる
 
 Claude Code を開き直し、1 回やり取りする。プロジェクト直下の `claude-log/` に Markdown ファイルができれば導入できている。
 
-> 1〜3 の導入手順は、Windows 11 で確かめた。オフラインの手順は未検証。
+> `--scope project` を付けた導入と、オフラインの手順は未検証。
 
 ### オフラインで導入する
 
@@ -56,7 +60,7 @@ Claude Code を開き直し、1 回やり取りする。プロジェクト直下
 2. `/plugin marketplace add <持ち込んだリポジトリのパス>` を実行する。
 3. `/plugin install cc-session-log@cc-session-log` を実行する。
 
-スコープを指定しないと、全プロジェクトで会話が保存される。`local` を選ぶ。
+スコープに `user` を選ぶと、全プロジェクトで会話が保存される。`project` を選ぶ。
 
 ### 更新とアンインストール
 
@@ -66,7 +70,7 @@ Claude Code を開き直し、1 回やり取りする。プロジェクト直下
 ```
 
 ```bash
-claude plugin uninstall cc-session-log@cc-session-log --scope local
+claude plugin uninstall cc-session-log@cc-session-log --scope project
 ```
 
 アンインストールしても、`claude-log/` は残る。
