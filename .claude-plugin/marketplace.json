@@ -1,0 +1,12 @@
+{
+  "name": "cc-session-log",
+  "owner": { "name": "asama0101 contributors" },
+  "description": "会話を Markdown の会話ログにして残す Claude Code プラグイン。",
+  "plugins": [
+    {
+      "name": "cc-session-log",
+      "source": "./plugins/cc-session-log",
+      "description": "過去の作業をあとで Claude に読ませられるように、会話を会話ログとして claude-log/ に残す。"
+    }
+  ]
+}

@@ -10,10 +10,12 @@
 
 ### 配り方と保存
 
-- hook をプラグインにする。コピーと `settings.json` の手編集をなくすため。プラグイン名と marketplace 名は `claude-session-log`。
+- hook をプラグインにする。コピーと `settings.json` の手編集をなくすため。プラグイン名と marketplace 名は `cc-session-log`（`claude-` で始まる名前は予約されていて使えない）。
 - 導入スコープは `local` を案内する。自分だけに効き、設定が commit されないため。
 - 会話ログは、導入した各プロジェクトの `claude-log/` に保存する。
 - hook が `claude-log/.gitignore`（中身は `*`）を作る。公開リポジトリに会話が入るのを防ぐため。
+- 保存の契機は `Stop` と `SessionEnd`（`docs/adr/0001-save-on-stop-and-session-end.md`）。
+- git の worktree で開いたセッションは、本体のリポジトリの `claude-log/` に保存する。worktree の削除で会話ログが消えないようにするため（レビューの指摘で追加）。
 - 同じセッションは 1 ファイルに保つ。題名が変わったら、同じ `session_id` の古いファイルを削除する。
 - 過去の transcript は変換しない。
 - 会話ログを読むのは、頼んだときだけ。場所はその都度伝える。SessionStart の hook や `CLAUDE.md` への追記はしない。
@@ -33,7 +35,7 @@
 
 ## 未決の点
 
-- デスクトップアプリで `SessionEnd` の hook が動くか。実装の最初に確かめる。
+- デスクトップアプリに導入して、会話ログができるか。利用者が確かめる。
 
 ## 記録した用語
 
@@ -43,4 +45,4 @@
 
 ## 次にすること
 
-- このまとめから実装する。終わったら状態を `完了` にして `docs/plans/archive/` へ移す。
+- 実装は済んだ。デスクトップアプリでの確認が終わったら状態を `完了` にして `docs/plans/archive/` へ移す。
