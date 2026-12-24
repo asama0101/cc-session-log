@@ -1,4 +1,4 @@
-# claude-session-log
+# cc-session-log
 
 Claude Code の過去の作業を、あとで Claude に読み込ませるために残すための用語。
 

@@ -1,6 +1,6 @@
 状態: 進行中
 
-# claude-session-log の改善
+# cc-session-log の改善
 
 ## 目的地
 

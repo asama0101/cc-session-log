@@ -1,4 +1,4 @@
-# claude-session-log
+# cc-session-log
 
 Claude Code プラグイン `cc-session-log`。本体は `plugins/cc-session-log/`、marketplace は `.claude-plugin/marketplace.json`。
 

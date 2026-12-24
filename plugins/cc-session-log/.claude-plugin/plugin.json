@@ -4,6 +4,6 @@
   "description": "過去の作業をあとで Claude に読ませられるように、会話を会話ログとして claude-log/ に残す。動作確認の OS は Windows 11。",
   "author": { "name": "asama0101 contributors" },
   "license": "MIT",
-  "repository": "https://github.com/asama0101/claude-session-log",
+  "repository": "https://github.com/asama0101/cc-session-log",
   "keywords": ["cc-session-log", "history", "hooks", "markdown"]
 }
