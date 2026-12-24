@@ -9,8 +9,3 @@
 | 文書 | 決定 |
 |---|---|
 | adr/0001-save-on-stop-and-session-end.md | Stop と SessionEnd の両方で保存する |
-
-## 実装計画（どの順で作るか）
-| 文書 | 内容 |
-|---|---|
-| plans/improve-session-log.md | 会話ログの内容の改善と、プラグイン化 |
