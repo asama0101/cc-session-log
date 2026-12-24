@@ -1,4 +1,4 @@
-# claude-session-log
+# cc-session-log
 
 Claude Code の会話を、あとで Claude に読ませるための会話ログ（Markdown）にして残すプラグイン。動作確認の OS は Windows 11。
 
@@ -33,7 +33,7 @@ claude plugin install cc-session-log@cc-session-log --scope local
 ### 1. marketplace を登録する
 
 ```text
-/plugin marketplace add asama0101/claude-session-log
+/plugin marketplace add asama0101/cc-session-log
 ```
 
 ### 2. 会話を残したいプロジェクトに導入する
