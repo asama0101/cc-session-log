@@ -1,6 +1,6 @@
 {
   "name": "cc-session-log",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "過去の作業をあとで Claude に読ませられるように、会話を会話ログとして claude-log/ に残す。動作確認の OS は Windows 11。",
   "author": { "name": "asama0101 contributors" },
   "license": "MIT",
