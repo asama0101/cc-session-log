@@ -54,7 +54,7 @@ def test_doctor_reports_environment_and_version(tmp_path):
     lines = done.stdout.decode("utf-8").splitlines()
     assert done.returncode == 0
     assert lines[0].startswith("[OK] 実行環境: Python ")
-    assert lines[1].startswith("[情報] プラグインのバージョン: v0.1.0")
+    assert lines[1].startswith("[情報] プラグインのバージョン: v0.2.0")
 
 
 def test_versions_match():
