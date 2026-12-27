@@ -5,7 +5,9 @@ hooks.json の Stop（応答のたび、裏で実行）と SessionEnd から呼�
 ファイル名は YYYY-MM-DD_HHMM_<session_id 先頭8文字>_<題名>.md。
 同じセッションの会話ログは 1 ファイルに保つ。
 Claude Code を止めないため、hook は失敗しても何も出力せず、終了コード 0 で終わる。
-`session_log.py doctor` は、何も変更せずに動作環境と版を表示する。
+hook の失敗は、CLAUDE_PLUGIN_DATA の last-error.txt に最後の 1 件だけ残す。
+`session_log.py doctor <データのフォルダ>` は、何も変更せずに
+動作環境、版、最後の保存の失敗を表示する。
 """
 
 from __future__ import annotations
@@ -356,6 +358,21 @@ def hook() -> None:
     save(main_project(Path(project)) / "claude-log", name, text, session_id)
 
 
+def record_failure(error: Exception) -> None:
+    """最後の失敗を CLAUDE_PLUGIN_DATA に 1 行で残す。"""
+    data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not data:
+        return
+    # OSError の str() はファイル名を含み、ファイル名の題名は最初の発言のことがある
+    reason = error.strerror if isinstance(error, OSError) else str(error)
+    line = (
+        f"{datetime.now():%Y-%m-%d %H:%M} {os.environ.get('CLAUDE_PROJECT_DIR', '')} "
+        f"{type(error).__name__}: {' '.join(str(reason).split())}\n"
+    )
+    Path(data).mkdir(parents=True, exist_ok=True)
+    (Path(data) / "last-error.txt").write_text(line, encoding="utf-8")
+
+
 def latest_version(manifest: dict) -> tuple[str, list[str]]:
     """版の行に続ける文言と、対処の行を返す。"""
     name = manifest["name"]
@@ -394,7 +411,7 @@ def latest_version(manifest: dict) -> tuple[str, list[str]]:
     ]
 
 
-def doctor() -> int:
+def doctor(data: str = "") -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ok = sys.version_info >= (3, 11)
     version = ".".join(map(str, sys.version_info[:3]))
@@ -407,14 +424,25 @@ def doctor() -> int:
     print(f"[情報] プラグインのバージョン: v{manifest['version']}（{note}）")
     for step in steps:
         print(f"  → {step}")
+    if data:
+        record = Path(data) / "last-error.txt"
+        if record.is_file():
+            last = record.read_text(encoding="utf-8", errors="replace").strip()
+            print(f"[情報] 最後の保存の失敗: {last}")
+            print("  → この日時よりあとの会話ログがあれば、直っている")
+        else:
+            print("[OK] 保存の失敗の記録はありません")
     return 0 if ok else 3
 
 
 def main() -> int:
-    if sys.argv[1:] == ["doctor"]:
-        return doctor()
+    if sys.argv[1:2] == ["doctor"]:
+        return doctor(*sys.argv[2:3])
     with contextlib.suppress(Exception):  # hook の失敗で Claude Code を止めない
-        hook()
+        try:
+            hook()
+        except Exception as error:  # noqa: BLE001  理由を残すため、すべて受ける
+            record_failure(error)
     return 0
 
 

@@ -467,3 +467,56 @@ def test_message_sent_while_working_has_its_own_time(run):
 def test_message_without_time_is_kept(run):
     text = body(run([user("始め"), user("時刻なし", timestamp=None)]))
     assert "## 🧑 ユーザー\n\n時刻なし\n" in text
+
+
+def fail_to_save(tmp_path, data, blocker="claude-log"):
+    """blocker を置いて保存できなくしたプロジェクトで hook を動かす。
+
+    blocker が claude-log ならファイル、その中のパスならフォルダにする。
+    """
+    project = tmp_path / "p"
+    project.mkdir()
+    if blocker == "claude-log":
+        (project / blocker).write_text("x", encoding="utf-8")
+    else:
+        (project / blocker).mkdir(parents=True)
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(json.dumps(user("SECRET")), encoding="utf-8")
+    payload = {"transcript_path": str(transcript), "session_id": SID}
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps(payload).encode("utf-8"),
+        env={
+            **os.environ,
+            "CLAUDE_PROJECT_DIR": str(project),
+            "CLAUDE_PLUGIN_DATA": str(data),
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, b"", b"")
+    return project
+
+
+def test_save_failure_is_recorded_without_the_conversation(tmp_path):
+    project = fail_to_save(tmp_path, tmp_path / "data")
+    text = (tmp_path / "data" / "last-error.txt").read_text(encoding="utf-8")
+    assert str(project) in text
+    assert "FileExistsError" in text
+    assert "SECRET" not in text
+
+
+def test_failure_record_has_no_log_file_name(tmp_path):
+    # 題名がないと、ファイル名に最初の発言が入る
+    start = datetime.fromisoformat("2026-12-24T01:00:00Z").astimezone()
+    name = f"{start:%Y-%m-%d_%H%M}_{SID[:8]}_SECRET.md"
+    fail_to_save(tmp_path, tmp_path / "data", f"claude-log/{name}")
+    text = (tmp_path / "data" / "last-error.txt").read_text(encoding="utf-8")
+    assert "Error: " in text
+    assert "SECRET" not in text
+
+
+def test_failure_to_record_is_silent(tmp_path):
+    blocked = tmp_path / "data"
+    blocked.write_text("x", encoding="utf-8")
+    fail_to_save(tmp_path, blocked)

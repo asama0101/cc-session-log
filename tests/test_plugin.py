@@ -42,19 +42,36 @@ def test_hooks_run_on_stop_in_background_and_on_session_end():
     assert "async" not in hooks["SessionEnd"][0]["hooks"][0]
 
 
-def test_doctor_reports_environment_and_version(tmp_path):
+def run_doctor(tmp_path, *args):
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(tmp_path), PYTHONIOENCODING="utf-8")
-    done = subprocess.run(
-        [sys.executable, str(PLUGIN / "scripts" / "session_log.py"), "doctor"],
+    return subprocess.run(
+        [sys.executable, str(PLUGIN / "scripts" / "session_log.py"), "doctor", *args],
         env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         check=False,
     )
+
+
+def test_doctor_reports_environment_and_version(tmp_path):
+    done = run_doctor(tmp_path)
     lines = done.stdout.decode("utf-8").splitlines()
     assert done.returncode == 0
     assert lines[0].startswith("[OK] 実行環境: Python ")
     assert lines[1].startswith("[情報] プラグインのバージョン: v0.2.0")
+
+
+def test_doctor_shows_the_last_failure(tmp_path):
+    record = "2026-12-24 10:00 D:\\作業 PermissionError: x"
+    (tmp_path / "last-error.txt").write_text(record + "\n", encoding="utf-8")
+    done = run_doctor(tmp_path, str(tmp_path))
+    assert done.returncode == 0
+    assert f"[情報] 最後の保存の失敗: {record}" in done.stdout.decode("utf-8")
+
+
+def test_doctor_reports_no_failure(tmp_path):
+    done = run_doctor(tmp_path, str(tmp_path))
+    assert "[OK] 保存の失敗の記録はありません" in done.stdout.decode("utf-8")
 
 
 def test_versions_match():
