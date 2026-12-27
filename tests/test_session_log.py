@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -410,3 +411,28 @@ def test_worktree_session_is_saved_in_the_main_project(run, tmp_path):
     run([user("a")], project_dir=tree)
     assert list((main / "claude-log").glob("*.md"))
     assert not (tree / "claude-log").exists()
+
+
+def local(stamp):
+    return f"{datetime.fromisoformat(stamp).astimezone():%Y-%m-%d %H:%M}"
+
+
+def test_messages_and_end_have_date_and_time(run):
+    later = "2026-12-26T02:00:00Z"
+    records = [user("始め"), assistant(say("はい")), user("再開", timestamp=later)]
+    text = body(run(records))
+    first = local("2026-12-24T01:00:00Z")
+    assert f"## 🧑 ユーザー {first}\n\n始め\n" in text
+    assert f"## 🧑 ユーザー {local(later)}\n\n再開\n" in text
+    assert f"\ndate: {first[:10]}\nstart: {first[11:]}\nend: {local(later)}\n" in text
+
+
+def test_message_sent_while_working_has_its_own_time(run):
+    sent = queued("B 案で") | {"timestamp": "2026-12-24T03:30:00Z"}
+    text = body(run([user("始め"), sent]))
+    assert f"## 🧑 ユーザー {local('2026-12-24T03:30:00Z')}\n\nB 案で\n" in text
+
+
+def test_message_without_time_is_kept(run):
+    text = body(run([user("始め"), user("時刻なし", timestamp=None)]))
+    assert "## 🧑 ユーザー\n\n時刻なし\n" in text

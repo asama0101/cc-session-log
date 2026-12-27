@@ -156,11 +156,16 @@ def local_time(stamp: object) -> datetime | None:
         return None
 
 
-def parse(transcript: Path) -> tuple[list[tuple[str, str]], str, list[datetime]]:
-    """(発言の[(role, text)], 題名, 時刻) を返す。role は user/assistant/tool/event。"""
+def parse(
+    transcript: Path,
+) -> tuple[list[tuple[str, str]], str, dict[int, datetime]]:
+    """(発言の[(role, text)], 題名, 時刻) を返す。role は user/assistant/tool/event。
+
+    時刻は、発言の位置から時刻への対応。
+    """
     turns: list[tuple[str, str]] = []
     titles: dict[str, str] = {}
-    times: list[datetime] = []
+    times: dict[int, datetime] = {}
     calls: dict[str, dict] = {}
     tool_lines: dict[str, int] = {}  # tool_use の id → turns の位置
     queued: tuple[str, int] | None = None  # 直前の作業中の発言と、その時点の件数
@@ -223,8 +228,8 @@ def parse(transcript: Path) -> tuple[list[tuple[str, str]], str, list[datetime]]
                 turns.append(("user", text))
                 queued = (text, len(turns))
         moment = local_time(rec.get("timestamp"))
-        if moment and len(turns) > added:
-            times.append(moment)
+        if moment:
+            times.update(dict.fromkeys(range(added, len(turns)), moment))
     title = titles.get("custom-title") or titles.get("ai-title") or ""
     return turns, title, times
 
@@ -232,20 +237,21 @@ def parse(transcript: Path) -> tuple[list[tuple[str, str]], str, list[datetime]]
 def render(
     turns: list[tuple[str, str]],
     title: str,
-    times: list[datetime],
+    times: dict[int, datetime],
     session_id: str,
     cwd: str,
     project: str,
 ) -> tuple[str, str]:
     """(ファイル名, 本文) を返す。"""
-    start, end = times[0], times[-1]
+    moments = list(times.values())
+    start, end = moments[0], moments[-1]
     title = title or next((t for r, t in turns if r == "user"), "") or "無題"
     title = BAD_FILENAME.sub(" ", one_line(title, TITLE_LIMIT)).strip()
     lines = [
         "---",
         f"date: {start:%Y-%m-%d}",
         f"start: {start:%H:%M}",
-        f"end: {end:%H:%M}",
+        f"end: {end:%Y-%m-%d %H:%M}",
         f"session_id: {session_id}",
         f"project: {project}",
         f"cwd: {json.dumps(cwd, ensure_ascii=False)}",
@@ -254,13 +260,15 @@ def render(
         f"# {title}",
     ]
     previous = ""
-    for role, text in turns:
+    for index, (role, text) in enumerate(turns):
         if role in ("tool", "event"):
             if previous not in ("tool", "event"):
                 lines.append("")  # 続く間は、1 つの箇条書きにまとめる
             lines.append(f"- {text}")
         elif role == "user":
-            lines += ["", "## 🧑 ユーザー", "", text]
+            moment = times.get(index)
+            stamp = f" {moment:%Y-%m-%d %H:%M}" if moment else ""
+            lines += ["", f"## 🧑 ユーザー{stamp}", "", text]
         else:
             # Claude の返答は、ユーザー発言のあとの最初の 1 回だけ見出しを付ける
             lines += ["", "## 🤖 Claude", ""] if previous in ("", "user") else [""]
