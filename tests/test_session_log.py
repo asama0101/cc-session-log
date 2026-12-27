@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,12 @@ def result(ident, content, error=False, **extra):
     return user([block], **extra)
 
 
+@pytest.fixture(autouse=True)
+def no_plugin_data(monkeypatch):
+    """親の Claude Code のデータのフォルダに、テストの失敗を書かない。"""
+    monkeypatch.delenv("CLAUDE_PLUGIN_DATA", raising=False)
+
+
 @pytest.fixture
 def run(tmp_path):
     project = tmp_path / "プロジェクト 進捗表"
@@ -69,10 +76,15 @@ def run(tmp_path):
             "cwd": str(project_dir),
             **event,
         }
+        # 起点の取り違えに気づけるよう、cwd は project と深さを変える。
+        # 取り違えた実装が相対パスを 3 段さかのぼっても、tmp_path の中に収まる
+        cwd = tmp_path / "a" / "b" / "c" / "d" / "e"
+        cwd.mkdir(parents=True, exist_ok=True)
         done = subprocess.run(
             [sys.executable, str(SCRIPT)],
             input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             env=env,
+            cwd=cwd,
             capture_output=True,
             check=False,
         )
@@ -197,7 +209,47 @@ def test_automatic_denial_is_not_reported_as_user_rejection(run):
         assistant(use("Bash", command="rm a")),
         result("t1", "Permission to use Bash has been denied", error=True),
     ]
-    assert "⛔" not in body(run(records))
+    text = body(run(records))
+    assert "⛔" not in text
+    assert "🔧 Bash: rm a → ❌ 失敗" in text
+
+
+def test_only_the_failed_tool_is_marked(run):
+    records = [
+        assistant(use("Bash", "1", command="pytest"), use("Bash", "2", command="ls")),
+        result("2", "ok"),
+        result("1", "Exit code 1\nNOISE", error=True),
+    ]
+    text = body(run(records))
+    assert "- 🔧 Bash: pytest → ❌ 失敗\n" in text
+    assert "- 🔧 Bash: ls\n" in text
+    assert "NOISE" not in text
+
+
+def test_user_rejection_is_not_marked_as_failure(run):
+    message = "The user doesn't want to proceed with this tool use."
+    records = [
+        assistant(use("Bash", command="rm a")),
+        result("t1", message, error=True),
+    ]
+    assert "❌" not in body(run(records))
+
+
+def test_failure_of_a_hidden_tool_leaves_nothing(run):
+    records = [
+        assistant(use("Bash", "1", command="ls"), use("Read", "2", file_path="a")),
+        result("2", "NOISE", error=True),
+    ]
+    text = body(run(records))
+    assert "- 🔧 Bash: ls\n" in text
+    assert "❌" not in text
+    assert "NOISE" not in text
+
+
+def test_failure_recorded_twice_is_marked_once(run):
+    failed = result("t1", "Exit code 1", error=True)
+    records = [assistant(use("Bash", command="ls")), failed, failed]
+    assert body(run(records)).count(" → ❌ 失敗") == 1
 
 
 def test_interrupt_is_kept(run):
@@ -236,6 +288,47 @@ def test_messages_sent_while_working_are_kept(run):
 def test_queued_message_also_recorded_as_user_appears_once(run):
     text = body(run([queued("続けて"), user("続けて")]))
     assert text.count("\n続けて\n") == 1
+
+
+IMAGE = {"type": "image", "source": {"type": "base64", "data": "NOISE"}}
+
+
+def test_queued_message_with_an_image_appears_once(run):
+    sent = queued("見て") | {"timestamp": "2026-12-24T03:30:00Z"}
+    text = body(run([user("始め"), sent, user([say("見て"), IMAGE])]))
+    assert text.count("\n見て\n") == 1
+    assert text.count("[画像]") == 1
+    assert f"## 🧑 ユーザー {local('2026-12-24T03:30:00Z')}\n\n見て\n[画像]\n" in text
+
+
+def test_image_mark_is_left_out_of_the_title(run):
+    logs = run([user([IMAGE]), user([say("直して"), IMAGE])])
+    assert "\n# 直して\n" in body(logs)
+    assert logs[0][0].endswith("_直して.md")
+
+
+def test_title_of_images_only_is_untitled(run):
+    text = body(run([user([IMAGE])]))
+    assert "\n# 無題\n" in text
+    assert "\n[画像]\n" in text
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ([IMAGE], "\n[画像]\n"),
+        ([say("これを直して"), IMAGE, IMAGE], "\nこれを直して\n[画像]\n[画像]\n"),
+    ],
+)
+def test_image_in_a_message_leaves_a_mark(run, content, expected):
+    text = body(run([user("始め"), user(content)]))
+    assert expected in text
+    assert "NOISE" not in text
+
+
+def test_image_in_a_tool_result_is_not_a_message(run):
+    records = [assistant(use("Read", file_path="a.png")), result("t1", [IMAGE])]
+    assert "[画像]" not in body(run([user("始め"), *records]))
 
 
 def test_only_change_and_run_tool_lines_are_kept(run):
@@ -280,8 +373,8 @@ def test_stop_event_does_not_duplicate_reply(run):
     assert body(run(records, last_assistant_message="返答です")).count("返答です") == 1
 
 
-def test_broken_input_is_silent(run):
-    env = dict(os.environ)
+def test_broken_input_is_silent(tmp_path):
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)}
     done = subprocess.run(
         [sys.executable, str(SCRIPT)],
         input=b"not json",
@@ -377,13 +470,130 @@ def test_copy_of_a_log_is_not_deleted(run):
     assert copy.exists()
 
 
-def test_worktree_session_is_saved_in_the_main_project(run, tmp_path):
+def test_failure_to_remove_an_old_log_is_not_recorded(run, tmp_path, monkeypatch):
+    # 旧名に当たるフォルダは、OS を問わず読み取りが OSError になる。
+    # 名前の「コピー」は、run が会話ログとして読まないようにするため
+    folder = run.project / "claude-log" / f"2026-01-01_0000_{SID[:8]}_コピー.md"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
+    assert "本文" in body(run([user("本文")]))
+    assert not (tmp_path / "data" / "last-error.txt").exists()
+
+
+@pytest.mark.parametrize("relative", [False, True])
+def test_worktree_session_is_saved_in_the_main_project(run, tmp_path, relative):
     main = tmp_path / "main"
     tree = main / ".claude" / "worktrees" / "w"
     tree.mkdir(parents=True)
     gitdir = main / ".git" / "worktrees" / "w"
     gitdir.mkdir(parents=True)
-    (tree / ".git").write_text(f"gitdir: {gitdir.as_posix()}\n", encoding="utf-8")
+    # 相対パスは git の worktree.useRelativePaths で作られる
+    pointer = "../../../.git/worktrees/w" if relative else gitdir.as_posix()
+    (tree / ".git").write_text(f"gitdir: {pointer}\n", encoding="utf-8")
     run([user("a")], project_dir=tree)
-    assert list((main / "claude-log").glob("*.md"))
+    logs = list((main / "claude-log").glob("*.md"))
+    assert len(logs) == 1
+    assert "\nproject: main\n" in logs[0].read_text(encoding="utf-8")
     assert not (tree / "claude-log").exists()
+
+
+def local(stamp):
+    return f"{datetime.fromisoformat(stamp).astimezone():%Y-%m-%d %H:%M}"
+
+
+def test_messages_and_end_have_date_and_time(run):
+    later = "2026-12-26T02:00:00Z"
+    records = [user("始め"), assistant(say("はい")), user("再開", timestamp=later)]
+    text = body(run(records))
+    first = local("2026-12-24T01:00:00Z")
+    assert f"## 🧑 ユーザー {first}\n\n始め\n" in text
+    assert f"## 🧑 ユーザー {local(later)}\n\n再開\n" in text
+    assert f"\ndate: {first[:10]}\nstart: {first[11:]}\nend: {local(later)}\n" in text
+
+
+def test_message_sent_while_working_has_its_own_time(run):
+    sent = queued("B 案で") | {"timestamp": "2026-12-24T03:30:00Z"}
+    text = body(run([user("始め"), sent]))
+    assert f"## 🧑 ユーザー {local('2026-12-24T03:30:00Z')}\n\nB 案で\n" in text
+
+
+def test_message_without_time_is_kept(run):
+    text = body(run([user("始め"), user("時刻なし", timestamp=None)]))
+    assert "## 🧑 ユーザー\n\n時刻なし\n" in text
+
+
+def fail_to_save(tmp_path, data, blocking_folder=None):
+    """保存できないプロジェクトで hook を動かす。
+
+    blocking_folder を渡すと、そのパスをフォルダにして邪魔する。
+    省くと、claude-log をファイルにする。
+    """
+    project = tmp_path / "p"
+    project.mkdir()
+    if blocking_folder:
+        (project / blocking_folder).mkdir(parents=True)
+    else:
+        (project / "claude-log").write_text("x", encoding="utf-8")
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(json.dumps(user("SECRET")), encoding="utf-8")
+    payload = {"transcript_path": str(transcript), "session_id": SID}
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps(payload).encode("utf-8"),
+        env={
+            **os.environ,
+            "CLAUDE_PROJECT_DIR": str(project),
+            "CLAUDE_PLUGIN_DATA": str(data),
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, b"", b"")
+    return project
+
+
+def test_save_failure_is_recorded_without_the_conversation(tmp_path):
+    project = fail_to_save(tmp_path, tmp_path / "data")
+    text = (tmp_path / "data" / "last-error.txt").read_text(encoding="utf-8")
+    assert str(project) in text
+    assert "FileExistsError" in text
+    assert "SECRET" not in text
+
+
+def test_failure_record_has_no_log_file_name(tmp_path):
+    # 題名がないと、ファイル名に最初の発言が入る
+    start = datetime.fromisoformat("2026-12-24T01:00:00Z").astimezone()
+    name = f"{start:%Y-%m-%d_%H%M}_{SID[:8]}_SECRET.md"
+    fail_to_save(tmp_path, tmp_path / "data", f"claude-log/{name}")
+    text = (tmp_path / "data" / "last-error.txt").read_text(encoding="utf-8")
+    assert "Error: " in text
+    assert "SECRET" not in text
+
+
+def test_failure_to_record_is_silent(tmp_path):
+    blocked = tmp_path / "data"
+    blocked.write_text("x", encoding="utf-8")
+    fail_to_save(tmp_path, blocked)
+
+
+def test_session_without_transcript_keeps_the_last_failure(tmp_path):
+    data = tmp_path / "data"
+    project = fail_to_save(tmp_path, data)
+    before = (data / "last-error.txt").read_bytes()
+    (project / "claude-log").unlink()
+    # 発言のないセッションは transcript が作られない
+    payload = {"transcript_path": str(tmp_path / "none.jsonl"), "session_id": SID}
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps(payload).encode("utf-8"),
+        env={
+            **os.environ,
+            "CLAUDE_PROJECT_DIR": str(project),
+            "CLAUDE_PLUGIN_DATA": str(data),
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, b"", b"")
+    assert (data / "last-error.txt").read_bytes() == before
+    assert not (project / "claude-log").exists()
