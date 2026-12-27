@@ -58,7 +58,7 @@ def test_doctor_reports_environment_and_version(tmp_path):
     lines = done.stdout.decode("utf-8").splitlines()
     assert done.returncode == 0
     assert lines[0].startswith("[OK] 実行環境: Python ")
-    assert lines[1].startswith("[情報] プラグインのバージョン: v0.2.0")
+    assert lines[1].startswith("[情報] プラグインのバージョン: v0.3.0")
     # データのフォルダを渡さなければ、失敗の欄は出さない
     assert not any("保存の失敗" in line for line in lines)
 
