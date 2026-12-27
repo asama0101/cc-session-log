@@ -70,11 +70,15 @@ def run(tmp_path):
             "cwd": str(project_dir),
             **event,
         }
+        # 起点の取り違えに気づけるよう、cwd は project と深さを変える。
+        # 取り違えた実装が相対パスを 3 段さかのぼっても、tmp_path の中に収まる
+        cwd = tmp_path / "a" / "b" / "c" / "d" / "e"
+        cwd.mkdir(parents=True, exist_ok=True)
         done = subprocess.run(
             [sys.executable, str(SCRIPT)],
             input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             env=env,
-            cwd=project_dir,
+            cwd=cwd,
             capture_output=True,
             check=False,
         )
