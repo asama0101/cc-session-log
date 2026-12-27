@@ -59,6 +59,8 @@ def test_doctor_reports_environment_and_version(tmp_path):
     assert done.returncode == 0
     assert lines[0].startswith("[OK] 実行環境: Python ")
     assert lines[1].startswith("[情報] プラグインのバージョン: v0.2.0")
+    # データのフォルダを渡さなければ、失敗の欄は出さない
+    assert not any("保存の失敗" in line for line in lines)
 
 
 def test_doctor_shows_the_last_failure(tmp_path):
@@ -66,7 +68,12 @@ def test_doctor_shows_the_last_failure(tmp_path):
     (tmp_path / "last-error.txt").write_text(record + "\n", encoding="utf-8")
     done = run_doctor(tmp_path, str(tmp_path))
     assert done.returncode == 0
-    assert f"[情報] 最後の保存の失敗: {record}" in done.stdout.decode("utf-8")
+    output = done.stdout.decode("utf-8")
+    assert f"[情報] 最後の保存の失敗: {record}" in output
+    assert (
+        "  → 記録のプロジェクト（worktree なら本体）の claude-log/ に、"
+        "この日時よりあとに更新された会話ログがあれば、直っている"
+    ) in output.splitlines()
 
 
 def test_doctor_reports_no_failure(tmp_path):

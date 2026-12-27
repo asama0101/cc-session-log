@@ -85,6 +85,17 @@ def user_text(content: object) -> str:
     return "\n".join([text, *["[画像]"] * images]).strip()
 
 
+def without_images(text: str) -> str:
+    """[画像] だけの行を除いた発言。"""
+    return "\n".join(x for x in text.split("\n") if x != "[画像]").strip()
+
+
+def is_rejection(block: dict) -> bool:
+    """ツールの結果が、ユーザーの拒否か。"""
+    text = plain_text(block.get("content"))
+    return bool(block.get("is_error")) and text.startswith(REJECTED)
+
+
 def tool_summary(block: dict) -> str:
     name = block.get("name", "?")
     data = block.get("input")
@@ -124,7 +135,7 @@ def tool_results(record: dict, calls: dict[str, dict]) -> list[tuple[str, str]]:
             continue
         call = calls.get(block.get("tool_use_id"), {})
         text = plain_text(block.get("content"))
-        rejected = block.get("is_error") and text.startswith(REJECTED)
+        rejected = is_rejection(block)
         if rejected and call.get("name") == "AskUserQuestion":
             # 「相談する」で返すと、拒否の扱いで定型の英文が付く。質問だけを残す
             turns += [("event", a) for a in answers(call.get("input"))]
@@ -150,9 +161,9 @@ def mark_failures(
             and block.get("type") == "tool_result"
             and block.get("is_error")
             and block.get("tool_use_id") in lines
-            and not plain_text(block.get("content")).startswith(REJECTED)
+            and not is_rejection(block)
         ):
-            index = lines[block["tool_use_id"]]
+            index = lines.pop(block["tool_use_id"])  # 印は 1 回だけ付ける
             turns[index] = ("tool", f"{turns[index][1]} → ❌ 失敗")
 
 
@@ -208,6 +219,14 @@ def parse(
                 turns.append(("event", "⛔ ユーザーが中断"))
             elif queued == (text, len(turns)):
                 queued = None  # 作業中の発言が、直後に user にも記録された
+            elif (
+                queued
+                and queued[1] == len(turns)
+                and without_images(text)
+                and without_images(text) == without_images(queued[0])
+            ):
+                turns[-1] = ("user", text)  # 画像の印がある方を残す。時刻は送った時刻
+                queued = None
             else:
                 turns.append(("user", text))
         elif kind == "assistant":
@@ -252,7 +271,8 @@ def render(
     """(ファイル名, 本文) を返す。"""
     moments = list(times.values())
     start, end = moments[0], moments[-1]
-    title = title or next((t for r, t in turns if r == "user"), "") or "無題"
+    said = (without_images(t) for r, t in turns if r == "user")
+    title = title or next((t for t in said if t), "無題")
     title = BAD_FILENAME.sub(" ", one_line(title, TITLE_LIMIT)).strip()
     lines = [
         "---",
@@ -320,17 +340,19 @@ def remove_old_names(out_dir: Path, name: str, session_id: str) -> None:
     for old in out_dir.glob(f"*_{session_id[:8]}_*.md"):
         if old.name == name:
             continue
-        body = old.read_text(encoding="utf-8", errors="replace")
-        heading = re.search(r"\n---\n\n# (.*)\n", body)
-        if (
-            marker in body[:500]
-            # 手で作った控えは名前が題名と合わないので残す
-            and heading
-            and old.name.endswith(f"_{session_id[:8]}_{heading.group(1)}.md")
-            # 同時に走った保存が書いた、より新しいログは消さない
-            and old.stat().st_mtime_ns <= written
-        ):
-            old.unlink()
+        # 新しいログは保存できているので、失敗にしない。削除は次の保存でまた試みる
+        with contextlib.suppress(OSError):
+            body = old.read_text(encoding="utf-8", errors="replace")
+            heading = re.search(r"\n---\n\n# (.*)\n", body)
+            if (
+                marker in body[:500]
+                # 手で作った控えは名前が題名と合わないので残す
+                and heading
+                and old.name.endswith(f"_{session_id[:8]}_{heading.group(1)}.md")
+                # 同時に走った保存が書いた、より新しいログは消さない
+                and old.stat().st_mtime_ns <= written
+            ):
+                old.unlink()
 
 
 def hook() -> None:
@@ -432,7 +454,10 @@ def doctor(data: str = "") -> int:
         if record.is_file():
             last = record.read_text(encoding="utf-8", errors="replace").strip()
             print(f"[情報] 最後の保存の失敗: {last}")
-            print("  → この日時よりあとの会話ログがあれば、直っている")
+            print(
+                "  → 記録のプロジェクト（worktree なら本体）の claude-log/ に、"
+                "この日時よりあとに更新された会話ログがあれば、直っている"
+            )
         else:
             print("[OK] 保存の失敗の記録はありません")
     return 0 if ok else 3
