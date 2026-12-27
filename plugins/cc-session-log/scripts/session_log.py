@@ -132,6 +132,23 @@ def tool_results(record: dict, calls: dict[str, dict]) -> list[tuple[str, str]]:
     return turns
 
 
+def mark_failures(
+    record: dict, turns: list[tuple[str, str]], lines: dict[str, int]
+) -> None:
+    """失敗したツールの行に印を付ける。ユーザーの拒否は ⛔ の行で分かるので除く。"""
+    content = record.get("message", {}).get("content")
+    for block in content if isinstance(content, list) else []:
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "tool_result"
+            and block.get("is_error")
+            and block.get("tool_use_id") in lines
+            and not plain_text(block.get("content")).startswith(REJECTED)
+        ):
+            index = lines[block["tool_use_id"]]
+            turns[index] = ("tool", f"{turns[index][1]} → ❌ 失敗")
+
+
 def local_time(stamp: object) -> datetime | None:
     try:
         return datetime.fromisoformat(stamp).astimezone()
@@ -145,6 +162,7 @@ def parse(transcript: Path) -> tuple[list[tuple[str, str]], str, list[datetime]]
     titles: dict[str, str] = {}
     times: list[datetime] = []
     calls: dict[str, dict] = {}
+    tool_lines: dict[str, int] = {}  # tool_use の id → turns の位置
     queued: tuple[str, int] | None = None  # 直前の作業中の発言と、その時点の件数
     # splitlines() は JSON の文字列内の U+2028 でも切るので、改行だけで分ける
     for line in transcript.read_text(encoding="utf-8", errors="replace").split("\n"):
@@ -166,6 +184,7 @@ def parse(transcript: Path) -> tuple[list[tuple[str, str]], str, list[datetime]]
         message = rec.get("message") if isinstance(rec.get("message"), dict) else {}
         attachment = rec.get("attachment")
         if kind == "user":
+            mark_failures(rec, turns, tool_lines)
             turns += tool_results(rec, calls)
             origin = (rec.get("origin") or {}).get("kind")
             text = user_text(message.get("content"))
@@ -189,6 +208,7 @@ def parse(transcript: Path) -> tuple[list[tuple[str, str]], str, list[datetime]]
                 elif block.get("type") == "tool_use":
                     calls[block.get("id")] = block
                     if block.get("name") not in HIDDEN_TOOLS:
+                        tool_lines[block.get("id")] = len(turns)
                         turns.append(("tool", f"🔧 {tool_summary(block)}"))
         elif (
             kind == "attachment"

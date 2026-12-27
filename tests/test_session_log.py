@@ -197,7 +197,30 @@ def test_automatic_denial_is_not_reported_as_user_rejection(run):
         assistant(use("Bash", command="rm a")),
         result("t1", "Permission to use Bash has been denied", error=True),
     ]
-    assert "⛔" not in body(run(records))
+    text = body(run(records))
+    assert "⛔" not in text
+    assert "🔧 Bash: rm a → ❌ 失敗" in text
+
+
+def test_only_the_failed_tool_is_marked(run):
+    records = [
+        assistant(use("Bash", "1", command="pytest"), use("Bash", "2", command="ls")),
+        result("2", "ok"),
+        result("1", "Exit code 1\nNOISE", error=True),
+    ]
+    text = body(run(records))
+    assert "- 🔧 Bash: pytest → ❌ 失敗\n" in text
+    assert "- 🔧 Bash: ls\n" in text
+    assert "NOISE" not in text
+
+
+def test_user_rejection_is_not_marked_as_failure(run):
+    message = "The user doesn't want to proceed with this tool use."
+    records = [
+        assistant(use("Bash", command="rm a")),
+        result("t1", message, error=True),
+    ]
+    assert "❌" not in body(run(records))
 
 
 def test_interrupt_is_kept(run):
