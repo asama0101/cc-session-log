@@ -97,7 +97,7 @@ r=0; for p in $a $b $c $d; do wait $p || r=1; done; echo "結果: $r"
 - 受け取るもの: なし
 - 渡すもの: ツールの行の形式 `🔧 <要約> → ❌ 失敗`
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 def test_only_the_failed_tool_is_marked(run):
@@ -123,18 +123,18 @@ def test_user_rejection_is_not_marked_as_failure(run):
 
 既存の `test_automatic_denial_is_not_reported_as_user_rejection` に、`"🔧 Bash: rm a → ❌ 失敗"` が本文にあることの確認を足す。
 
-- [ ] **Step 2: 失敗を確かめる**
+- [x] **Step 2: 失敗を確かめる**
 
 実行: `.venv/Scripts/python -m pytest -q tests/test_session_log.py -k "failed_tool or rejection"`
 期待: `test_only_the_failed_tool_is_marked` と `test_automatic_denial_...` が FAIL。`test_user_rejection_is_not_marked_as_failure` は、変更前から PASS（退行を防ぐためのテスト）。
 
-- [ ] **Step 3: `parse` を直す**
+- [x] **Step 3: `parse` を直す**
 
 ツールの行を足すときに、`tool_use` の `id` と `turns` の位置を `dict[str, int]` に控える。user の記録に `is_error` の `tool_result` があり、本文が `REJECTED` で始まらなければ、控えた位置の行の末尾に ` → ❌ 失敗` を付ける。位置を控えていないツールは、何もしない。
 
-- [ ] **Step 4: 全体を確かめる**（共通の確認コマンド）
+- [x] **Step 4: 全体を確かめる**（共通の確認コマンド）
 
-- [ ] **Step 5: commit**
+- [x] **Step 5: commit**
 
 `git commit -m "feat: 失敗したツールに印を付ける"`（変更した 2 ファイル）
 
@@ -150,7 +150,7 @@ def test_user_rejection_is_not_marked_as_failure(run):
 - 受け取るもの: なし
 - 渡すもの: `parse(transcript: Path) -> tuple[list[tuple[str, str]], str, dict[int, datetime]]`。3 つ目は `turns` の位置から時刻への対応で、記録の順に入る。`render` の引数 `times` も同じ型にする
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 時刻はローカル時刻で表示するので、期待値もテスト内で変換する。`from datetime import datetime` を import に足す。
 
@@ -180,18 +180,18 @@ def test_message_without_time_is_kept(run):
     assert "## 🧑 ユーザー\n\n時刻なし\n" in text
 ```
 
-- [ ] **Step 2: 失敗を確かめる**
+- [x] **Step 2: 失敗を確かめる**
 
 実行: `.venv/Scripts/python -m pytest -q tests/test_session_log.py -k "time"`
 期待: 上の 2 件が FAIL。`test_message_without_time_is_kept` は、変更前から PASS。
 
-- [ ] **Step 3: `parse`・`render` を直す**
+- [x] **Step 3: `parse`・`render` を直す**
 
 `parse` は、記録が `turns` に足したすべての位置に、その記録の時刻を入れる。`render` は、`times` の最初と最後の値を開始と終了に使い、`end` を `%Y-%m-%d %H:%M` で書く。ユーザーの見出しは、時刻があれば同じ書式で付け、なければ今の `## 🧑 ユーザー` のままにする。Claude の見出しと、ファイル名は変えない。
 
-- [ ] **Step 4: 全体を確かめる**（共通の確認コマンド）
+- [x] **Step 4: 全体を確かめる**（共通の確認コマンド）
 
-- [ ] **Step 5: commit**
+- [x] **Step 5: commit**
 
 `git commit -m "feat: ユーザーの発言と終了に日時を付ける"`（変更した 2 ファイル）
 
@@ -207,7 +207,7 @@ def test_message_without_time_is_kept(run):
 - 受け取るもの: なし
 - 渡すもの: `user_text(content: object) -> str`（型は変えない）。本文のあとに、画像の数だけ `[画像]` の行が付く
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 IMAGE = {"type": "image", "source": {"type": "base64", "data": "NOISE"}}
@@ -231,18 +231,18 @@ def test_image_in_a_tool_result_is_not_a_message(run):
     assert "[画像]" not in body(run([user("始め"), *records]))
 ```
 
-- [ ] **Step 2: 失敗を確かめる**
+- [x] **Step 2: 失敗を確かめる**
 
 実行: `.venv/Scripts/python -m pytest -q tests/test_session_log.py -k "image"`
 期待: `test_image_in_a_message_leaves_a_mark` の 2 件が FAIL。もう 1 件は、変更前から PASS。
 
-- [ ] **Step 3: `user_text` を直す**
+- [x] **Step 3: `user_text` を直す**
 
 `content` がリストのとき、直下の `type` が `image` のブロックを数える。`tool_result` の中は見ない。
 
-- [ ] **Step 4: 全体を確かめる**（共通の確認コマンド）
+- [x] **Step 4: 全体を確かめる**（共通の確認コマンド）
 
-- [ ] **Step 5: commit**
+- [x] **Step 5: commit**
 
 `git commit -m "fix: 画像だけの発言が消えないようにする"`（変更した 2 ファイル）
 
@@ -258,7 +258,7 @@ def test_image_in_a_tool_result_is_not_a_message(run):
 - 受け取るもの: なし
 - 渡すもの: `main_project(project: Path) -> Path`（型は変えない）。worktree なら絶対パスを返す
 
-- [ ] **Step 1: 既存のテストを、絶対パスと相対パスの 2 通りにする**
+- [x] **Step 1: 既存のテストを、絶対パスと相対パスの 2 通りにする**
 
 先に、`run` の `subprocess.run` に `cwd=project_dir` を足す。足さないと、変更前のコードがリポジトリの外に `claude-log/` を作る恐れがある。
 
@@ -280,18 +280,18 @@ def test_worktree_session_is_saved_in_the_main_project(run, tmp_path, relative):
     assert not (tree / "claude-log").exists()
 ```
 
-- [ ] **Step 2: 失敗を確かめる**
+- [x] **Step 2: 失敗を確かめる**
 
 実行: `.venv/Scripts/python -m pytest -q tests/test_session_log.py -k "worktree"`
 期待: `[True]` だけが、`project: ..` になって FAIL。
 
-- [ ] **Step 3: `main_project` を直す**
+- [x] **Step 3: `main_project` を直す**
 
 `gitdir` を `project` からの相対として解決し、絶対パスにする（`(project / <パス>).resolve()`。元が絶対パスなら、そのまま使われる）。
 
-- [ ] **Step 4: 全体を確かめる**（共通の確認コマンド）
+- [x] **Step 4: 全体を確かめる**（共通の確認コマンド）
 
-- [ ] **Step 5: commit**
+- [x] **Step 5: commit**
 
 `git commit -m "fix: 相対パスの worktree でも本体に保存する"`（変更した 2 ファイル）
 
@@ -308,10 +308,10 @@ def test_worktree_session_is_saved_in_the_main_project(run, tmp_path, relative):
 - 受け取るもの: なし
 - 渡すもの:
   - `record_failure(error: Exception) -> None`: `CLAUDE_PLUGIN_DATA` の `last-error.txt` に 1 行で上書きする。環境変数がなければ何もしない
-  - 記録の書式: `YYYY-MM-DD HH:MM <CLAUDE_PROJECT_DIR> <例外の型>: <例外の文>`
+  - 記録の書式: `YYYY-MM-DD HH:MM <CLAUDE_PROJECT_DIR> <例外の型>: <例外の文>`。`OSError` は、文の代わりに理由（`strerror`）だけ
   - `doctor(data: str = "") -> int`: コマンドは `session_log.py doctor <データのフォルダ>`
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `tests/test_session_log.py`:
 
@@ -369,24 +369,24 @@ def test_doctor_reports_no_failure(tmp_path):
     assert "[OK] 保存の失敗の記録はありません" in done.stdout.decode("utf-8")
 ```
 
-- [ ] **Step 2: 失敗を確かめる**
+- [x] **Step 2: 失敗を確かめる**
 
 実行: `.venv/Scripts/python -m pytest -q -k "failure"`
 期待: `test_failure_to_record_is_silent` 以外の、新しい 3 件が FAIL。
 
-- [ ] **Step 3: `session_log.py` を直す**
+- [x] **Step 3: `session_log.py` を直す**
 
 - `main` は、`hook()` の例外を `record_failure` に渡す。`record_failure` の失敗は握りつぶす。フォルダがなければ作る。
 - `main` は、最初の引数が `doctor` なら、2 つ目の引数（なければ空）を `doctor` に渡す。
 - `doctor` は、版の行のあとに、記録があれば `[情報] 最後の保存の失敗: <記録>` と、`  → この日時よりあとの会話ログがあれば、直っている` を表示する。なければ `[OK] 保存の失敗の記録はありません` を表示する。引数が空なら、どちらも表示しない。終了コードは、今と同じく Python の版だけで決める。
 
-- [ ] **Step 4: `SKILL.md` を直す**
+- [x] **Step 4: `SKILL.md` を直す**
 
 コマンドと `allowed-tools` の 3 つを、`... session_log.py" doctor "${CLAUDE_PLUGIN_DATA}"` にそろえる。説明に、最後の保存の失敗も表示することを足す。
 
-- [ ] **Step 5: 全体を確かめる**（共通の確認コマンド）
+- [x] **Step 5: 全体を確かめる**（共通の確認コマンド）
 
-- [ ] **Step 6: commit**
+- [x] **Step 6: commit**
 
 `git commit -m "feat: 保存の失敗を記録し doctor で表示する"`（変更した 4 ファイル）
 
@@ -402,26 +402,26 @@ def test_doctor_reports_no_failure(tmp_path):
 - 受け取るもの: Task 1〜5 の動作
 - 渡すもの: なし
 
-- [ ] **Step 1: 実物で確かめる**
+- [x] **Step 1: 実物で確かめる**
 
 この計画を実行しているセッションの transcript を、scratchpad を `CLAUDE_PROJECT_DIR` にして変換する。日時の付いた見出しがあり、`❌` の行が transcript の `is_error`（省くツールとユーザーの拒否を除く）と同じ件数になることを確かめる。
 
-- [ ] **Step 2: SPEC を合わせる**
+- [x] **Step 2: SPEC を合わせる**
 
 「残すもの」に失敗の印と画像を、「保存」に日時の書式と失敗の記録を、「doctor」に失敗の表示を書く。自動の拒否は、「理由は省き、ツールの行に失敗の印を付ける」に直す。
 
-- [ ] **Step 3: README を合わせる**
+- [x] **Step 3: README を合わせる**
 
 機能の表、会話ログの例、先頭の項目の説明、「困ったとき」（`doctor` で最後の失敗が分かること）を直す。
 
-- [ ] **Step 4: ADR の要否を確かめる**
+- [x] **Step 4: ADR の要否を確かめる**
 
 この計画に、戻しにくい決定はない。実装中に出たときだけ追加する。
 
-- [ ] **Step 5: 計画を閉じる**
+- [x] **Step 5: 計画を閉じる**
 
 先頭を `状態: 完了` にして `docs/plans/archive/` へ移し、台帳から「実装計画」の節を消す。
 
-- [ ] **Step 6: 全体を確かめて commit**
+- [x] **Step 6: 全体を確かめて commit**
 
 共通の確認コマンドのあと、`git commit -m "docs: 結果と日時の記録に文書を合わせる"`

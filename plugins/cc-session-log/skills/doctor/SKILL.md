@@ -5,7 +5,7 @@ disable-model-invocation: true
 allowed-tools: Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/session_log.py" doctor "${CLAUDE_PLUGIN_DATA}"), Bash(py "${CLAUDE_PLUGIN_ROOT}/scripts/session_log.py" doctor "${CLAUDE_PLUGIN_DATA}"), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session_log.py" doctor "${CLAUDE_PLUGIN_DATA}")
 ---
 
-# doctor: 動作環境と版を点検する
+# doctor: 動作環境、版、最後の保存の失敗を点検する
 
 会話ログを保存できる環境か、プラグインが最新か、最後の保存の失敗を表示します。何も変更しません。
 
