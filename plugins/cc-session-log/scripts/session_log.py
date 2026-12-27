@@ -288,7 +288,8 @@ def main_project(project: Path) -> Path:
         pointer = (project / ".git").read_text(encoding="utf-8").strip()
     except OSError:
         return project
-    gitdir = Path(pointer.removeprefix("gitdir:").strip())
+    # 相対パス（worktree.useRelativePaths）は project が起点
+    gitdir = (project / pointer.removeprefix("gitdir:").strip()).resolve()
     if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
         return gitdir.parent.parent.parent
     return project

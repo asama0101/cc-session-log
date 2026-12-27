@@ -74,6 +74,7 @@ def run(tmp_path):
             [sys.executable, str(SCRIPT)],
             input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             env=env,
+            cwd=project_dir,
             capture_output=True,
             check=False,
         )
@@ -422,15 +423,20 @@ def test_copy_of_a_log_is_not_deleted(run):
     assert copy.exists()
 
 
-def test_worktree_session_is_saved_in_the_main_project(run, tmp_path):
+@pytest.mark.parametrize("relative", [False, True])
+def test_worktree_session_is_saved_in_the_main_project(run, tmp_path, relative):
     main = tmp_path / "main"
     tree = main / ".claude" / "worktrees" / "w"
     tree.mkdir(parents=True)
     gitdir = main / ".git" / "worktrees" / "w"
     gitdir.mkdir(parents=True)
-    (tree / ".git").write_text(f"gitdir: {gitdir.as_posix()}\n", encoding="utf-8")
+    # 相対パスは git の worktree.useRelativePaths で作られる
+    pointer = "../../../.git/worktrees/w" if relative else gitdir.as_posix()
+    (tree / ".git").write_text(f"gitdir: {pointer}\n", encoding="utf-8")
     run([user("a")], project_dir=tree)
-    assert list((main / "claude-log").glob("*.md"))
+    logs = list((main / "claude-log").glob("*.md"))
+    assert len(logs) == 1
+    assert "\nproject: main\n" in logs[0].read_text(encoding="utf-8")
     assert not (tree / "claude-log").exists()
 
 
