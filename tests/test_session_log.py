@@ -520,3 +520,26 @@ def test_failure_to_record_is_silent(tmp_path):
     blocked = tmp_path / "data"
     blocked.write_text("x", encoding="utf-8")
     fail_to_save(tmp_path, blocked)
+
+
+def test_session_without_transcript_keeps_the_last_failure(tmp_path):
+    data = tmp_path / "data"
+    project = fail_to_save(tmp_path, data)
+    before = (data / "last-error.txt").read_bytes()
+    (project / "claude-log").unlink()
+    # 発言のないセッションは transcript が作られない
+    payload = {"transcript_path": str(tmp_path / "none.jsonl"), "session_id": SID}
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps(payload).encode("utf-8"),
+        env={
+            **os.environ,
+            "CLAUDE_PROJECT_DIR": str(project),
+            "CLAUDE_PLUGIN_DATA": str(data),
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, b"", b"")
+    assert (data / "last-error.txt").read_bytes() == before
+    assert not (project / "claude-log").exists()

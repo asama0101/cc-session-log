@@ -339,6 +339,9 @@ def hook() -> None:
     project = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
     if not project:
         return
+    # 発言のないセッションは transcript が作られない。失敗ではないので記録しない
+    if not transcript.is_file():
+        return
     turns, title, times = parse(transcript)
     if not turns or not times:
         return
