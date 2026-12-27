@@ -262,6 +262,27 @@ def test_queued_message_also_recorded_as_user_appears_once(run):
     assert text.count("\n続けて\n") == 1
 
 
+IMAGE = {"type": "image", "source": {"type": "base64", "data": "NOISE"}}
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ([IMAGE], "\n[画像]\n"),
+        ([say("これを直して"), IMAGE, IMAGE], "\nこれを直して\n[画像]\n[画像]\n"),
+    ],
+)
+def test_image_in_a_message_leaves_a_mark(run, content, expected):
+    text = body(run([user("始め"), user(content)]))
+    assert expected in text
+    assert "NOISE" not in text
+
+
+def test_image_in_a_tool_result_is_not_a_message(run):
+    records = [assistant(use("Read", file_path="a.png")), result("t1", [IMAGE])]
+    assert "[画像]" not in body(run([user("始め"), *records]))
+
+
 def test_only_change_and_run_tool_lines_are_kept(run):
     records = [
         user("a"),

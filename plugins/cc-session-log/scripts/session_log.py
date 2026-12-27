@@ -66,16 +66,21 @@ def plain_text(content: object) -> str:
 
 
 def user_text(content: object) -> str:
-    """ユーザー発言のテキスト。自動挿入は落とし、スラッシュコマンドは名前と引数にする。"""
+    """ユーザー発言のテキスト。自動挿入は落とし、スラッシュコマンドは名前と引数にする。
+
+    画像は 1 枚につき [画像] の行にする。
+    """
     text = INSERTED.sub("", plain_text(content)).strip()
     if text.startswith(("<command-name>", "<command-message>")):
         name = COMMAND_NAME.search(text)
         args = COMMAND_ARGS.search(text)
         parts = [m.group(1).strip() for m in (name, args) if m]
-        return " ".join(p for p in parts if p)
-    if text.startswith(AUTO_PREFIXES):
+        text = " ".join(p for p in parts if p)
+    elif text.startswith(AUTO_PREFIXES):
         return ""
-    return text
+    blocks = content if isinstance(content, list) else []
+    images = sum(isinstance(b, dict) and b.get("type") == "image" for b in blocks)
+    return "\n".join([text, *["[画像]"] * images]).strip()
 
 
 def tool_summary(block: dict) -> str:
